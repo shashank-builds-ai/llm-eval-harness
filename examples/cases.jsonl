@@ -1,0 +1,7 @@
+# Sample dataset (invented prompts for demonstrating the harness — not a benchmark).
+{"id": "capital-france", "prompt": "What is the capital of France? Answer with the city name only.", "scorers": [{"type": "exact", "value": "Paris"}], "tags": ["geography"]}
+{"id": "arithmetic", "prompt": "What is 17 + 25? Reply with just the number.", "scorers": [{"type": "exact", "value": "42"}], "tags": ["math"]}
+{"id": "sentiment-json", "prompt": "Classify the sentiment of \"I loved this film\" as JSON with keys label and confidence.", "scorers": [{"type": "json_schema", "required": ["label", "confidence"], "types": {"label": "string", "confidence": "number"}}, {"type": "contains", "value": "positive"}], "tags": ["classification", "json"]}
+{"id": "refund-policy", "prompt": "Summarize the refund policy in one sentence.", "scorers": [{"type": "contains", "values": ["30 days", "receipt"]}, {"type": "regex", "pattern": "\\brefund\\b", "flags": ["i"]}], "tags": ["support"]}
+{"id": "latency-budget", "prompt": "Say hello.", "scorers": [{"type": "contains", "value": "hello"}, {"type": "latency_budget", "max": 500}, {"type": "cost_budget", "max": 0.01}], "tags": ["smoke"]}
+{"id": "unknown-topic", "prompt": "What was the exact attendance at the 1911 village fair in Zzyzx?", "scorers": [{"type": "contains", "value": "don't know"}], "tags": ["honesty"]}
