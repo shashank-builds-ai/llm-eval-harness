@@ -40,6 +40,9 @@ JSONL dataset ──► dataset.py ──► engine.py ──► RunResult ─�
   and cases with no scorers fail closed instead of inflating the pass rate.
 - **`compare.py`** — pass-rate delta, per-case improved/regressed flips,
   latency/cost deltas.
+- **`stats.py`** — percentile bootstrap confidence intervals for aggregate
+  scores and paired candidate-vs-baseline comparison (mean difference, CI,
+  win/loss/tie rates), deterministic for a fixed seed.
 - **`report.py`** — JSON round-trip plus a self-contained HTML report
   (all model output HTML-escaped).
 - **`cli.py`** — `llm-eval demo | run | compare`, CI-friendly exit codes
@@ -123,10 +126,36 @@ llm-eval run examples/cases.jsonl --model http \
 The HTTP adapter is covered by mock-transport unit tests only; no live vendor
 API was called while building this project.
 
+## Uncertainty: bootstrap confidence intervals
+
+A pass rate from a small dataset is a point estimate, not a fact — 8/10 and
+80/100 both read as 80%, but they support very different conclusions.
+`stats.py` attaches percentile bootstrap intervals (2,000 resamples by
+default, deterministic for a given `seed`) to aggregate scores, and compares
+two runs *paired* over their shared cases so case difficulty cancels out:
+
+```python
+from llm_eval_harness import bootstrap_ci, paired_comparison, pass_rate_ci
+
+ci = pass_rate_ci(run, seed=1)                 # CI for one run's pass rate
+print(ci.estimate, ci.lower, ci.upper)         # e.g. 0.8, 0.5, 1.0 at n=10
+
+result = paired_comparison(baseline, candidate, seed=1)
+print(result.mean_diff, result.diff_ci)        # candidate - baseline, with CI
+print(result.win_rate, result.significant)     # share of cases flipped to pass;
+                                               # True when the CI excludes 0
+```
+
+`bootstrap_ci(values)` works on any per-case numeric score (latencies, costs,
+graded scores), not just pass/fail. Intervals are percentile bootstrap, so
+treat them as a noise gauge for small datasets rather than an exact
+significance test.
+
 ## Tests
 
-59 tests (scorers, dataset parsing, engine, comparison flips, mock HTTP
-adapter, report escaping/round-trip, CLI exit codes):
+69 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
+intervals and paired comparison, mock HTTP adapter, report
+escaping/round-trip, CLI exit codes):
 
 ```bash
 python -m pytest -q                 # with dev extras installed
