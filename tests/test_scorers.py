@@ -123,6 +123,18 @@ class BudgetScorerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             score({"type": "cost_budget"}, resp("x"), CASE)
 
+    def test_budget_rejects_non_finite_max(self):
+        # A NaN budget would silently fail every case and an infinite one
+        # would silently pass every case; both are config errors.
+        for limit in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValueError):
+                    score({"type": "latency_budget", "max": limit},
+                          resp("x", latency=12), CASE)
+                with self.assertRaises(ValueError):
+                    score({"type": "cost_budget", "max": limit},
+                          resp("x", cost=0.001), CASE)
+
 
 class CallableScorerTests(unittest.TestCase):
     def test_registered_callable_bool(self):

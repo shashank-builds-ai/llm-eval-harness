@@ -153,7 +153,7 @@ significance test.
 
 ## Tests
 
-69 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
+70 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
 intervals and paired comparison, mock HTTP adapter, report
 escaping/round-trip, CLI exit codes):
 

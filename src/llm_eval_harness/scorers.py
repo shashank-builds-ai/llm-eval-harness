@@ -9,6 +9,7 @@ registered with :func:`register_scorer`).
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any, Callable
 
@@ -126,8 +127,13 @@ def _json_schema(spec: dict[str, Any], response: ModelResponse) -> ScorerResult:
 
 def _budget(spec: dict[str, Any], actual: float, kind: str, unit: str) -> ScorerResult:
     limit = spec.get("max")
-    if not isinstance(limit, (int, float)) or isinstance(limit, bool) or limit < 0:
-        raise ValueError(f"{kind} scorer requires a non-negative numeric 'max'")
+    if (
+        not isinstance(limit, (int, float))
+        or isinstance(limit, bool)
+        or not math.isfinite(limit)
+        or limit < 0
+    ):
+        raise ValueError(f"{kind} scorer requires a non-negative finite numeric 'max'")
     passed = actual <= float(limit)
     detail = "" if passed else f"{actual:g}{unit} exceeds budget {float(limit):g}{unit}"
     return ScorerResult(kind, passed, detail)
