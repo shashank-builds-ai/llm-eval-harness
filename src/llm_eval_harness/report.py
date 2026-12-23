@@ -1,9 +1,10 @@
-"""JSON and self-contained HTML report generation (original markup/CSS)."""
+"""JSON, HTML, and JUnit XML report generation (original markup/CSS)."""
 
 from __future__ import annotations
 
 import html
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .compare import Comparison
@@ -86,3 +87,92 @@ def run_to_html(run: RunResult) -> str:
 </body>
 </html>
 """
+
+
+def _xml_safe(text: object) -> str:
+    """Strip characters XML 1.0 forbids, so model output can't break CI parsing.
+
+    ElementTree escapes markup characters but happily emits raw control
+    bytes (e.g. a stray ``\x00`` in a model response), which strict
+    JUnit consumers (Jenkins, GitLab, Azure DevOps) reject wholesale.
+    """
+    return "".join(
+        char
+        for char in str(text)
+        if char in "\t\n\r" or (ord(char) >= 0x20 and ord(char) not in (0xFFFE, 0xFFFF))
+    )
+
+
+def run_to_junit_xml(run: RunResult, *, suite_name: str | None = None) -> str:
+    """Render a run as JUnit XML for CI test reporters.
+
+    Mapping: one ``<testcase>`` per eval case (``classname`` from its
+    tags, falling back to the run name; ``time`` from latency), a
+    ``<failure>`` per case whose scorers failed (message = first
+    failing scorer, body = every failing scorer plus prompt/response),
+    and an ``<error>`` instead when the model itself raised (the
+    engine's ``model_error`` scorer) -- CI distinguishes "the model
+    broke" from "the answer was wrong", and so should the report.
+    Suite-level ``<properties>`` carry model, pass rate, and cost so
+    the numbers survive into CI artifacts. An empty run renders a
+    valid zero-test suite rather than raising.
+    """
+    failures = errors = 0
+    suite = ET.Element("testsuite", {
+        "name": _xml_safe(suite_name or run.run_name),
+        "tests": str(run.total),
+        "skipped": "0",
+        "time": f"{sum(c.latency_ms for c in run.cases) / 1000:.3f}",
+    })
+    if run.created_at:
+        suite.set("timestamp", _xml_safe(run.created_at))
+    properties = ET.SubElement(suite, "properties")
+    for name, value in (
+        ("run_name", run.run_name),
+        ("model", run.model),
+        ("pass_rate", f"{run.pass_rate:.4f}"),
+        ("total_cost_usd", f"{run.total_cost_usd:.6f}"),
+    ):
+        ET.SubElement(properties, "property",
+                      {"name": name, "value": _xml_safe(value)})
+
+    for case in run.cases:
+        testcase = ET.SubElement(suite, "testcase", {
+            "classname": _xml_safe(".".join(case.tags) or run.run_name),
+            "name": _xml_safe(case.case_id),
+            "time": f"{case.latency_ms / 1000:.3f}",
+        })
+        case_properties = ET.SubElement(testcase, "properties")
+        ET.SubElement(case_properties, "property",
+                      {"name": "cost_usd", "value": f"{case.cost_usd:.6f}"})
+        if case.passed:
+            continue
+        failing = [r for r in case.scorer_results if not r.passed]
+        model_error = next((r for r in failing if r.scorer == "model_error"), None)
+        detail_lines = [
+            f"{r.scorer}: {r.detail}" if r.detail else r.scorer for r in failing
+        ]
+        body = "\n".join([
+            *detail_lines,
+            "",
+            f"Prompt: {case.prompt}",
+            f"Response: {case.response_text}",
+        ])
+        if model_error is not None:
+            errors += 1
+            element = ET.SubElement(testcase, "error", {
+                "message": _xml_safe(model_error.detail or "model error"),
+                "type": "model_error",
+            })
+        else:
+            failures += 1
+            element = ET.SubElement(testcase, "failure", {
+                "message": _xml_safe(detail_lines[0] if detail_lines else "case failed"),
+                "type": "scorer_failure",
+            })
+        element.text = _xml_safe(body)
+
+    suite.set("failures", str(failures))
+    suite.set("errors", str(errors))
+    ET.indent(suite, space="  ")
+    return ET.tostring(suite, encoding="unicode", xml_declaration=True) + "\n"

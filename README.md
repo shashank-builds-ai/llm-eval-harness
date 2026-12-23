@@ -2,7 +2,7 @@
 
 A small, dependency-free Python harness for evaluating LLM outputs against a
 dataset of test cases — with pluggable scorers, regression comparison between
-runs, and JSON/HTML reports. It runs **fully offline** with a deterministic
+runs, and JSON/HTML/JUnit XML reports. It runs **fully offline** with a deterministic
 fake model, so demos and tests need no API keys.
 
 Built from scratch by [Shashank Narayandas](https://github.com/shashank-builds-ai).
@@ -43,8 +43,8 @@ JSONL dataset ──► dataset.py ──► engine.py ──► RunResult ─�
 - **`stats.py`** — percentile bootstrap confidence intervals for aggregate
   scores and paired candidate-vs-baseline comparison (mean difference, CI,
   win/loss/tie rates), deterministic for a fixed seed.
-- **`report.py`** — JSON round-trip plus a self-contained HTML report
-  (all model output HTML-escaped).
+- **`report.py`** — JSON round-trip, a self-contained HTML report
+  (all model output HTML-escaped), and JUnit XML for CI reporters.
 - **`cli.py`** — `llm-eval demo | run | compare`, CI-friendly exit codes
   (`run` exits 1 on any failure, `compare` exits 1 on any regression).
 
@@ -58,7 +58,7 @@ cd llm-eval-harness
 pip install -e .          # or just use PYTHONPATH=src
 
 llm-eval demo                                   # offline sample run
-llm-eval demo --json reports/base.json --html reports/base.html
+llm-eval demo --json reports/base.json --html reports/base.html --junit reports/base.xml
 llm-eval run examples/cases.jsonl --name candidate --json reports/cand.json
 llm-eval compare reports/base.json reports/cand.json
 ```
@@ -151,11 +151,38 @@ graded scores), not just pass/fail. Intervals are percentile bootstrap, so
 treat them as a noise gauge for small datasets rather than an exact
 significance test.
 
+## CI integration: JUnit XML
+
+`--junit` (on `demo` and `run`) writes the run as JUnit XML, the
+format Jenkins/GitLab/Azure DevOps/GitHub test reporters already
+consume — so eval cases show up next to unit tests, with history and
+flakiness tracking, instead of only in a log. Mapping: one
+`<testcase>` per case (`classname` from its tags, `time` from
+latency), a `<failure>` when scorers fail (message = first failing
+scorer; body = every failing scorer plus prompt and response), and
+an `<error>` when the model itself raised — CI distinguishes "the
+model broke" from "the answer was wrong". Suite `<properties>` carry
+model, pass rate, and total cost. Model output is escaped and
+stripped of XML-forbidden control characters, so a stray `\x00` in a
+response cannot make the whole report unparseable.
+
+```bash
+llm-eval run examples/cases.jsonl --name candidate --junit reports/cand.xml
+# exit code is still 1 on any failure; the XML is written either way
+```
+
+```python
+from llm_eval_harness import run_to_junit_xml
+
+xml = run_to_junit_xml(run)                 # suite name defaults to the run name
+xml = run_to_junit_xml(run, suite_name="ci/evals")
+```
+
 ## Tests
 
-70 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
+80 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
 intervals and paired comparison, mock HTTP adapter, report
-escaping/round-trip, CLI exit codes):
+escaping/round-trip, JUnit XML mapping/escaping/CLI export, CLI exit codes):
 
 ```bash
 python -m pytest -q                 # with dev extras installed

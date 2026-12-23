@@ -11,7 +11,8 @@ from .compare import compare_runs
 from .dataset import load_jsonl
 from .engine import run_cases
 from .models import OpenAICompatibleModel, ScriptedModel
-from .report import comparison_to_json, load_run_file, run_to_html, run_to_json
+from .report import (comparison_to_json, load_run_file, run_to_html,
+                     run_to_json, run_to_junit_xml)
 from .sample import SAMPLE_CASES, sample_model
 from .types import RunResult
 
@@ -30,19 +31,27 @@ def _print_summary(run: RunResult) -> None:
                     print(f"         {result.scorer}: {result.detail}")
 
 
-def _write_reports(run: RunResult, json_path: str | None, html_path: str | None) -> None:
+def _write_reports(
+    run: RunResult,
+    json_path: str | None,
+    html_path: str | None,
+    junit_path: str | None = None,
+) -> None:
     if json_path:
         Path(json_path).write_text(run_to_json(run) + "\n", encoding="utf-8")
         print(f"Wrote JSON report: {json_path}")
     if html_path:
         Path(html_path).write_text(run_to_html(run), encoding="utf-8")
         print(f"Wrote HTML report: {html_path}")
+    if junit_path:
+        Path(junit_path).write_text(run_to_junit_xml(run), encoding="utf-8")
+        print(f"Wrote JUnit XML report: {junit_path}")
 
 
 def _cmd_demo(args: argparse.Namespace) -> int:
     run = run_cases(SAMPLE_CASES, sample_model(), run_name="demo")
     _print_summary(run)
-    _write_reports(run, args.json, args.html)
+    _write_reports(run, args.json, args.html, args.junit)
     return 0
 
 
@@ -62,7 +71,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         )
     run = run_cases(cases, model, run_name=args.name)
     _print_summary(run)
-    _write_reports(run, args.json, args.html)
+    _write_reports(run, args.json, args.html, args.junit)
     return 0 if run.failed_count == 0 else 1
 
 
@@ -91,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     demo = sub.add_parser("demo", help="run the built-in sample dataset offline")
     demo.add_argument("--json", help="write JSON report to this path")
     demo.add_argument("--html", help="write HTML report to this path")
+    demo.add_argument("--junit", help="write JUnit XML report to this path (for CI)")
     demo.set_defaults(func=_cmd_demo)
 
     run = sub.add_parser("run", help="run a JSONL dataset")
@@ -106,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="flat USD per 1k tokens for cost estimates (--model http)")
     run.add_argument("--json", help="write JSON report to this path")
     run.add_argument("--html", help="write HTML report to this path")
+    run.add_argument("--junit", help="write JUnit XML report to this path (for CI)")
     run.set_defaults(func=_cmd_run)
 
     compare = sub.add_parser("compare", help="compare two JSON run reports for regressions")
