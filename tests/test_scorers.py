@@ -101,6 +101,23 @@ class JsonSchemaScorerTests(unittest.TestCase):
     def test_non_object_json_fails(self):
         self.assertFalse(score(self.SPEC, resp("[1, 2]"), CASE).passed)
 
+    def test_non_json_constants_fail(self):
+        # NaN/Infinity are a Python json extension, not valid JSON; a model
+        # emitting them has not produced parseable JSON output.
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                result = score(
+                    self.SPEC,
+                    resp('{"label": "x", "confidence": %s}' % constant),
+                    CASE,
+                )
+                self.assertFalse(result.passed)
+                self.assertIn("not valid JSON", result.detail)
+
+    def test_nested_non_json_constant_fails(self):
+        result = score(self.SPEC, resp('{"label": "x", "confidence": [NaN]}'), CASE)
+        self.assertFalse(result.passed)
+
     def test_unknown_type_name_rejected(self):
         with self.assertRaises(ValueError):
             score({"type": "json_schema", "types": {"a": "funky"}}, resp("{}"), CASE)

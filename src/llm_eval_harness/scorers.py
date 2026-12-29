@@ -97,6 +97,13 @@ _TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
 }
 
 
+def _reject_json_constant(name: str) -> Any:
+    # Python's json parser accepts NaN/Infinity/-Infinity as an extension,
+    # but they are not valid JSON, so a model emitting them has not produced
+    # parseable JSON output and must not pass a json_schema check.
+    raise ValueError(f"invalid JSON constant {name!r}")
+
+
 def _json_schema(spec: dict[str, Any], response: ModelResponse) -> ScorerResult:
     """Lightweight JSON check: parseable object, required keys, value types.
 
@@ -113,8 +120,8 @@ def _json_schema(spec: dict[str, Any], response: ModelResponse) -> ScorerResult:
         if type_name not in _TYPE_CHECKS:
             raise ValueError(f"json_schema scorer: unknown type {type_name!r} for key {key!r}")
     try:
-        parsed = json.loads(response.text)
-    except json.JSONDecodeError:
+        parsed = json.loads(response.text, parse_constant=_reject_json_constant)
+    except ValueError:
         return ScorerResult("json_schema", False, "response is not valid JSON")
     if not isinstance(parsed, dict):
         return ScorerResult("json_schema", False, "response JSON is not an object")

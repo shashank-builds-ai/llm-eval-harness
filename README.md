@@ -180,7 +180,7 @@ xml = run_to_junit_xml(run, suite_name="ci/evals")
 
 ## Tests
 
-80 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
+82 tests (scorers, dataset parsing, engine, comparison flips, bootstrap
 intervals and paired comparison, mock HTTP adapter, report
 escaping/round-trip, JUnit XML mapping/escaping/CLI export, CLI exit codes):
 
